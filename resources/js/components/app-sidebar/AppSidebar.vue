@@ -103,11 +103,11 @@ const activeChannel = computed(() => page.props.activeChannel as any);
                                 </Link>
                             </SidebarMenuButton>
                         </SidebarMenuItem>
-                        <SidebarMenuItem>
-                            <SidebarMenuButton tooltip="Formulir & Survei" as-child :is-active="isActive('/surveys')">
-                                <Link href="/surveys">
+                        <SidebarMenuItem v-if="hasRole('Super Admin') || hasRole('Admin Kanwil')">
+                            <SidebarMenuButton tooltip="Master Survei" as-child :is-active="isActive('/admin/master-survei')">
+                                <Link href="/admin/master-survei">
                                     <ClipboardList class="size-4" />
-                                    <span>Formulir & Survei</span>
+                                    <span>Master Survei</span>
                                 </Link>
                             </SidebarMenuButton>
                         </SidebarMenuItem>

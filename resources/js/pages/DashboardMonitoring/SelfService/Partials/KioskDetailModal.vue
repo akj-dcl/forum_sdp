@@ -143,7 +143,7 @@
             <tr>
               <th class="px-6 py-3 font-semibold w-12 text-center">No</th>
               <th class="px-6 py-3 font-semibold">Nama UPT</th>
-              <th class="px-6 py-3 font-semibold text-right">Total Login</th>
+              <th class="px-6 py-3 font-semibold text-right">{{ totalLabel }}</th>
               <th class="px-6 py-3 font-semibold text-right">Status</th>
             </tr>
           </thead>
@@ -245,6 +245,10 @@ const props = defineProps({
   deviceLabel: {
     type: String,
     default: 'KIOSK'
+  },
+  totalLabel: {
+    type: String,
+    default: 'Total Login'
   }
 });
 

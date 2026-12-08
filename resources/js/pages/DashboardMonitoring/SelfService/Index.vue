@@ -1,6 +1,6 @@
 <script setup>
-import { Head, router, usePage } from '@inertiajs/vue3';
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import { ref, computed, watch, onMounted } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import MapComponent from './Partials/MapComponent.vue';
 import PerformanceTrendChart from './Partials/PerformanceTrendChart.vue';
@@ -204,6 +204,25 @@ const resetFilter = () => {
     applyFilter();
 };
 
+const formatDisplayDate = (dateStr) => {
+    if (!dateStr) return '-';
+    const parts = String(dateStr).split('-');
+    if (parts.length !== 3) return dateStr;
+    const mIdx = Number(parts[1]) - 1;
+    const monthShort = (MONTH_NAMES[mIdx] || parts[1]).slice(0, 3);
+    return `${parts[2]} ${monthShort} ${parts[0]}`;
+};
+
+const exportExcel = () => {
+    const params = new URLSearchParams();
+    if (filterForm.value.kanwil_id) params.set('kanwil_id', filterForm.value.kanwil_id);
+    if (filterForm.value.upt_id) params.set('upt_id', filterForm.value.upt_id);
+    if (filterForm.value.start_date) params.set('start_date', filterForm.value.start_date);
+    if (filterForm.value.end_date) params.set('end_date', filterForm.value.end_date);
+    const qs = params.toString();
+    window.location.href = `/dashboard-monitoring/self-service/export${qs ? '?' + qs : ''}`;
+};
+
 // Selection Handlers (Interactive table/map clicks)
 const handleSelectKanwil = (kanwilId) => {
     if (filterForm.value.kanwil_id == kanwilId) {
@@ -264,24 +283,6 @@ onMounted(() => {
         availableUpts.value = props.all_upts.filter(u => u.kanwil_id == filterForm.value.kanwil_id);
     }
     syncPeriodPresetFromDates();
-
-    // Auto-sync background if data is stale
-    if (props.sync_config?.auto_sync_due) {
-        runAutoSync();
-    }
-
-    // Periodic auto-sync while dashboard remains open
-    const intervalMinutes = Math.max(5, Number(props.sync_config?.interval_minutes || 30));
-    autoSyncTimer = setInterval(() => {
-        runAutoSync();
-    }, intervalMinutes * 60 * 1000);
-});
-
-onBeforeUnmount(() => {
-    if (autoSyncTimer) {
-        clearInterval(autoSyncTimer);
-        autoSyncTimer = null;
-    }
 });
 
 // Modal state
@@ -302,133 +303,6 @@ const openModal = (type) => {
     modalType.value = type;
     showModal.value = true;
 };
-
-// User & Permission
-const page = usePage();
-const isAdmin = computed(() => {
-    const user = page.props.auth?.user;
-    if (!user) return true;
-    if (user.id === 1) return true;
-    const roles = user.role || [];
-    return roles.length === 0 || roles.some(r => /admin|supervisor|super/i.test(r));
-});
-
-// API Sync state (Manual & Auto-Sync)
-const isSyncing = ref(false);
-const isAutoSyncing = ref(false);
-const autoSyncBanner = ref('');
-let autoSyncTimer = null;
-
-const getXsrfToken = () => {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : '';
-};
-
-const runAutoSync = async () => {
-    if (isSyncing.value || isAutoSyncing.value) return;
-    isAutoSyncing.value = true;
-    const prevLatest = effectiveLatestDate.value;
-
-    try {
-        const res = await fetch('/dashboard-monitoring/self-service/auto-sync', {
-            method: 'POST',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-XSRF-TOKEN': getXsrfToken(),
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            credentials: 'same-origin',
-        });
-
-        if (!res.ok) return;
-        const data = await res.json();
-
-        if (data?.synced) {
-            if (data.latest_data_date && (selectedPeriodPreset.value === 'ytd-current' || filterForm.value.end_date === prevLatest)) {
-                filterForm.value.end_date = data.latest_data_date;
-            }
-            autoSyncBanner.value = `Auto-sync API berhasil (${data.start_date} s/d ${data.end_date}) — ${formatNumber(data.records_upserted)} data diperbarui.`;
-            router.get('/dashboard-monitoring/self-service', filterForm.value, {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['cards', 'kiosk_stats', 'kanwil_performance', 'upt_performance', 'trend_data', 'latest_data_date', 'last_sync', 'sync_config', 'filters'],
-            });
-            setTimeout(() => {
-                autoSyncBanner.value = '';
-            }, 8000);
-        } else if (data?.status === 'FAILED') {
-            router.reload({ only: ['last_sync', 'sync_config'] });
-        }
-    } catch {
-        // Silent fail on background sync; status remains visible in badge
-    } finally {
-        isAutoSyncing.value = false;
-    }
-};
-
-const handleSyncNow = () => {
-    if (isSyncing.value || isAutoSyncing.value) return;
-    isSyncing.value = true;
-    const prevLatest = effectiveLatestDate.value;
-    const wasDefaultEnd = selectedPeriodPreset.value === 'ytd-current' || filterForm.value.end_date === prevLatest;
-
-    router.post('/dashboard-monitoring/self-service/sync', {}, {
-        preserveScroll: true,
-        onSuccess: () => {
-            if (wasDefaultEnd && props.latest_data_date && props.latest_data_date !== filterForm.value.end_date) {
-                filterForm.value.end_date = props.latest_data_date;
-                applyFilter();
-            }
-        },
-        onFinish: () => {
-            isSyncing.value = false;
-        }
-    });
-};
-
-const apiBadgeState = computed(() => {
-    if (isSyncing.value || isAutoSyncing.value) {
-        return {
-            label: isAutoSyncing.value ? 'Auto-Sync API...' : 'Menyinkronkan...',
-            boxClass: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400',
-            pingClass: 'bg-sky-400',
-            dotClass: 'bg-sky-500',
-            ping: true,
-            title: 'Sedang menarik data terbaru dari API SDP Pusat',
-        };
-    }
-
-    const status = props.last_sync?.status;
-    if (status === 'FAILED') {
-        return {
-            label: 'Status API: Gagal Sync',
-            boxClass: 'border-destructive/30 bg-destructive/10 text-destructive',
-            pingClass: '',
-            dotClass: 'bg-destructive',
-            ping: false,
-            title: props.last_sync?.error_message || 'Sinkronisasi terakhir gagal',
-        };
-    }
-    if (status === 'PARTIAL') {
-        return {
-            label: 'Status API: Parsial',
-            boxClass: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
-            pingClass: 'bg-amber-400',
-            dotClass: 'bg-amber-500',
-            ping: true,
-            title: props.last_sync?.error_message || 'Sebagian data gagal disinkronkan',
-        };
-    }
-    return {
-        label: 'Status API: Terhubung',
-        boxClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-        pingClass: 'bg-emerald-400',
-        dotClass: 'bg-emerald-500',
-        ping: true,
-        title: `Auto-sync aktif setiap ${props.sync_config?.interval_minutes || 30} menit`,
-    };
-});
 </script>
 
 <template>
@@ -444,48 +318,24 @@ const apiBadgeState = computed(() => {
                     <p class="text-xs text-muted-foreground mt-0.5">Pemantauan mesin Kiosk Biometrik & matcher nasional</p>
                 </div>
 
-                <!-- Indikator UI: Status API, Timestamp, & Tombol Sinkronkan Sekarang -->
+                <!-- Indikator Mode Data Lokal -->
                 <div class="flex flex-wrap items-center gap-2.5">
-                    <!-- 1. Status API: Online / Terhubung (Dinamis + Auto-Sync) -->
-                    <div
-                        :title="apiBadgeState.title"
-                        :class="apiBadgeState.boxClass"
-                        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold shadow-2xs"
-                    >
-                        <span class="relative flex h-2 w-2">
-                            <span v-if="apiBadgeState.ping" :class="apiBadgeState.pingClass" class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"></span>
-                            <span :class="apiBadgeState.dotClass" class="relative inline-flex rounded-full h-2 w-2"></span>
-                        </span>
-                        <span>{{ apiBadgeState.label }}</span>
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold shadow-2xs">
+                        <span class="inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        <span>Mode Data Lokal</span>
                     </div>
 
-                    <!-- 2. Timestamp Terakhir Disinkronkan -->
                     <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs text-foreground shadow-2xs">
                         <svg class="w-3.5 h-3.5 text-muted-foreground shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                         <span>
-                            <span class="text-muted-foreground">Terakhir Disinkronkan:</span>
+                            <span class="text-muted-foreground">Data Terbaru:</span>
                             <strong class="font-semibold text-foreground ml-1">
-                                {{ last_sync ? last_sync.synced_at_human : (latest_data_date + ' WIB') }}
+                                {{ formatDisplayDate(effectiveLatestDate) }}
                             </strong>
-                            <span v-if="last_sync && last_sync.records_upserted" class="text-[10px] text-muted-foreground ml-1">
-                                ({{ formatNumber(last_sync.records_upserted) }} data)
-                            </span>
                         </span>
                     </div>
-
-                    <!-- 3. Tombol Sinkronkan Sekarang (Untuk Admin) -->
-                    <button 
-                        v-if="isAdmin"
-                        @click="handleSyncNow" 
-                        :disabled="isSyncing || isAutoSyncing"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-xs disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed">
-                        <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isSyncing || isAutoSyncing }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                        </svg>
-                        <span>{{ (isSyncing || isAutoSyncing) ? 'Menyinkronkan...' : 'Sinkronkan Sekarang' }}</span>
-                    </button>
                 </div>
             </div>
         </template>
@@ -493,17 +343,6 @@ const apiBadgeState = computed(() => {
         <div class="py-6">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 
-                <!-- Auto-Sync Notification Banner -->
-                <div v-if="autoSyncBanner" class="mb-4 flex items-center justify-between rounded-xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-400">
-                    <div class="flex items-center gap-2.5">
-                        <svg class="w-5 h-5 text-sky-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span class="font-medium">{{ autoSyncBanner }}</span>
-                    </div>
-                    <button @click="autoSyncBanner = ''" class="text-xs opacity-70 hover:opacity-100 cursor-pointer">✕</button>
-                </div>
-
                 <!-- Flash Notification Banner -->
                 <div v-if="$page.props.flash?.success" class="mb-4 flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400">
                     <div class="flex items-center gap-2.5">
@@ -548,78 +387,118 @@ const apiBadgeState = computed(() => {
                 </div>
 
                 <!-- Section Search / Filter Bar (Placed Above 3 KIOSK Cards) -->
-                <div class="bg-card text-card-foreground rounded-xl shadow-xs border border-border p-4 mb-6 flex flex-wrap items-end gap-4 relative">
-                    <div class="w-48">
-                        <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Kanwil</label>
-                        <select v-model="filterForm.kanwil_id" @change="applyFilter" class="w-full text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary py-2 px-3">
-                            <option value="">Semua Kanwil</option>
-                            <option v-for="k in all_kanwils" :key="k.id" :value="k.id">{{ k.name }}</option>
-                        </select>
+                <div class="bg-card text-card-foreground rounded-xl shadow-xs border border-border p-4 mb-6 relative">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                        <!-- Kanwil -->
+                        <div class="lg:col-span-3 min-w-0">
+                            <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Kanwil</label>
+                            <div class="relative">
+                                <select v-model="filterForm.kanwil_id" @change="applyFilter" class="w-full h-10 text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary pl-3 pr-8 truncate appearance-none cursor-pointer">
+                                    <option value="">Semua Kanwil</option>
+                                    <option v-for="k in all_kanwils" :key="k.id" :value="k.id">{{ k.name }}</option>
+                                </select>
+                                <svg class="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- UPT -->
+                        <div class="lg:col-span-3 min-w-0">
+                            <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">UPT</label>
+                            <div class="relative">
+                                <select v-model="filterForm.upt_id" @change="applyFilter" class="w-full h-10 text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary pl-3 pr-8 truncate appearance-none cursor-pointer">
+                                    <option value="">Semua UPT</option>
+                                    <option v-for="u in availableUpts" :key="u.id" :value="u.id">{{ u.name }}</option>
+                                </select>
+                                <svg class="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Periode / Bulan Cepat -->
+                        <div class="lg:col-span-2 min-w-0">
+                            <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Periode / Bulan</label>
+                            <div class="relative">
+                                <select v-model="selectedPeriodPreset" @change="onPeriodPresetChange" class="w-full h-10 text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary pl-3 pr-8 truncate appearance-none cursor-pointer">
+                                    <option value="custom">Kustom Tanggal</option>
+                                    <optgroup label="Pilihan Bulan">
+                                        <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
+                                    </optgroup>
+                                    <optgroup label="Rentang Waktu">
+                                        <option value="ytd-current">Tahun {{ latestYear }} (Januari s/d Sekarang)</option>
+                                        <option value="last-3m">3 Bulan Terakhir</option>
+                                        <option value="last-6m">6 Bulan Terakhir</option>
+                                        <option value="year-2025">Tahun 2025 Penuh</option>
+                                        <option value="all-time">Semua Data (2014 - Sekarang)</option>
+                                    </optgroup>
+                                </select>
+                                <svg class="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Dari Tanggal -->
+                        <div class="lg:col-span-2 min-w-0">
+                            <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Dari Tanggal</label>
+                            <input
+                                v-model="filterForm.start_date"
+                                type="date"
+                                @change="onDateChange"
+                                class="w-full h-10 text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary px-3"
+                            >
+                        </div>
+
+                        <!-- Sampai Tanggal -->
+                        <div class="lg:col-span-2 min-w-0">
+                            <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Sampai Tanggal</label>
+                            <input
+                                v-model="filterForm.end_date"
+                                type="date"
+                                @change="onDateChange"
+                                class="w-full h-10 text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary px-3"
+                            >
+                        </div>
                     </div>
 
-                    <div class="w-56">
-                        <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">UPT</label>
-                        <select v-model="filterForm.upt_id" @change="applyFilter" class="w-full text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary py-2 px-3">
-                            <option value="">Semua UPT</option>
-                            <option v-for="u in availableUpts" :key="u.id" :value="u.id">{{ u.name }}</option>
-                        </select>
-                    </div>
+                    <!-- Footer Actions Row -->
+                    <div class="mt-3 pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span class="inline-flex items-center gap-1.5 bg-muted/60 border border-border px-2.5 py-1 rounded-md font-medium text-foreground">
+                                <svg class="w-3.5 h-3.5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                {{ formatDisplayDate(filterForm.start_date) }} – {{ formatDisplayDate(filterForm.end_date) }}
+                            </span>
+                            <span class="hidden sm:inline text-muted-foreground/80">•</span>
+                            <span class="hidden sm:inline">{{ availableUpts.length }} UPT tersedia</span>
+                        </div>
 
-                    <!-- Periode / Bulan Cepat -->
-                    <div class="w-48">
-                        <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Periode / Bulan</label>
-                        <select v-model="selectedPeriodPreset" @change="onPeriodPresetChange" class="w-full text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary py-2 px-3">
-                            <option value="custom">Kustom Tanggal</option>
-                            <optgroup label="Pilihan Bulan">
-                                <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
-                            </optgroup>
-                            <optgroup label="Rentang Waktu">
-                                <option value="ytd-current">Tahun {{ latestYear }} (Januari s/d Sekarang)</option>
-                                <option value="last-3m">3 Bulan Terakhir</option>
-                                <option value="last-6m">6 Bulan Terakhir</option>
-                                <option value="year-2025">Tahun 2025 Penuh</option>
-                                <option value="all-time">Semua Data (2014 - Sekarang)</option>
-                            </optgroup>
-                        </select>
-                    </div>
+                        <div class="flex items-center gap-2 ml-auto">
+                            <button
+                                type="button"
+                                @click="resetFilter"
+                                class="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold text-muted-foreground hover:text-foreground bg-background hover:bg-muted border border-border rounded-lg transition-colors cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                                Reset Filter
+                            </button>
 
-                    <!-- Dari Tanggal -->
-                    <div class="w-40">
-                        <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Dari Tanggal</label>
-                        <input 
-                            v-model="filterForm.start_date" 
-                            type="date" 
-                            @change="onDateChange" 
-                            class="w-full text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary py-1.5 px-3"
-                        >
-                    </div>
-
-                    <!-- Sampai Tanggal -->
-                    <div class="w-40">
-                        <label class="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">Sampai Tanggal</label>
-                        <input 
-                            v-model="filterForm.end_date" 
-                            type="date" 
-                            @change="onDateChange" 
-                            class="w-full text-sm border border-input bg-background text-foreground rounded-lg focus:ring-1 focus:ring-primary focus:border-primary py-1.5 px-3"
-                        >
-                    </div>
-
-                    <div class="flex items-center gap-2 ml-auto">
-                        <button @click="resetFilter" class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-6 6m0-6l6 6" />
-                            </svg>
-                            Reset
-                        </button>
-                        
-                        <button class="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-foreground bg-secondary/60 hover:bg-secondary border border-border rounded-lg transition-colors shadow-xs cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
-                            Export
-                        </button>
+                            <button
+                                type="button"
+                                @click="exportExcel"
+                                class="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs cursor-pointer border-none"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                Export Excel
+                            </button>
+                        </div>
                     </div>
                 </div>
 

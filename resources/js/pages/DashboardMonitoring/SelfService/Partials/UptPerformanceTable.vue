@@ -30,10 +30,10 @@
           <tr>
             <th class="px-6 py-4">UPT</th>
             <th class="px-6 py-4">Kanwil</th>
-            <th class="px-6 py-4">Total Login</th>
-            <th class="px-6 py-4">Data Ditemukan</th>
-            <th class="px-6 py-4">Data tidak ditemukan</th>
-            <th class="px-6 py-4">Double Login</th>
+            <th class="px-6 py-4">{{ labels.total }}</th>
+            <th class="px-6 py-4">{{ labels.found }}</th>
+            <th class="px-6 py-4">{{ labels.not_found }}</th>
+            <th v-if="showDouble" class="px-6 py-4">{{ labels.double }}</th>
             <th class="px-6 py-4">Success Rate</th>
           </tr>
         </thead>
@@ -57,7 +57,7 @@
             <td class="px-6 py-4 font-semibold text-foreground">{{ formatNumber(u.total_login) }}</td>
             <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(u.data_found) }}</td>
             <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(u.not_found) }}</td>
-            <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(u.double_login) }}</td>
+            <td v-if="showDouble" class="px-6 py-4 text-muted-foreground">{{ formatNumber(u.double_login) }}</td>
             <td class="px-6 py-4 font-bold text-foreground">{{ u.success_rate }}%</td>
           </tr>
           
@@ -112,6 +112,19 @@ const props = defineProps({
   selectedUptId: {
     type: [Number, String],
     default: ''
+  },
+  labels: {
+    type: Object,
+    default: () => ({
+      total: 'Total Login',
+      found: 'Data Ditemukan',
+      not_found: 'Data tidak ditemukan',
+      double: 'Double Login'
+    })
+  },
+  showDouble: {
+    type: Boolean,
+    default: true
   }
 });
 
@@ -121,11 +134,11 @@ const searchQuery = ref('');
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
-watch(searchQuery, () => {
+watch([searchQuery, () => props.upts], () => {
   currentPage.value = 1;
 });
 
-// Internal filter and sort, highest login first
+// Internal filter and sort, highest login first then alphabetical by name
 const filteredUpts = computed(() => {
   let list = [...props.upts];
   if (searchQuery.value) {
@@ -135,7 +148,7 @@ const filteredUpts = computed(() => {
       (u.kanwil_name && u.kanwil_name.toLowerCase().includes(q))
     );
   }
-  return list.sort((a, b) => b.total_login - a.total_login);
+  return list.sort((a, b) => (b.total_login - a.total_login) || (a.name || '').localeCompare(b.name || ''));
 });
 
 const totalPages = computed(() => Math.ceil(filteredUpts.value.length / itemsPerPage));

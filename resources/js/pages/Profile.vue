@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { Camera, Medal, Building, IdCard, Mail, MapPin, Building2, Rss, MessageSquare, Pencil, Trash2, X, FileText, LinkIcon, Paperclip, ImageIcon, Video, Music, FileArchive, Smile, ExternalLink, Download, ThumbsUp, Lightbulb, ArrowRight, ClipboardList } from 'lucide-vue-next';
+import { Camera, Medal, Building, IdCard, Mail, MapPin, Building2, Rss, MessageSquare, Pencil, Trash2, X, FileText, LinkIcon, Paperclip, ImageIcon, Video, Music, FileArchive, Smile, ExternalLink, Download, ThumbsUp, Lightbulb, ArrowRight } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue'
 import type { BreadcrumbItem } from '@/types'
 
@@ -21,7 +21,6 @@ const props = defineProps<{
   }
   posts: any[]
   comments: any[]
-  surveys: any[]
 }>()
 
 const page = usePage()
@@ -533,16 +532,6 @@ const getInitials = (name: string) => {
               <MessageSquare class="size-4" />
               Comments ({{ comments.length }})
             </button>
-            <button 
-              @click="activeTab = 'surveys'"
-              :class="[
-                'flex-1 py-2.5 text-sm font-semibold rounded-lg cursor-pointer transition-colors border-none flex items-center justify-center gap-2',
-                activeTab === 'surveys' ? 'bg-primary text-on-primary' : 'bg-transparent text-on-surface-variant hover:bg-surface-container-low'
-              ]"
-            >
-              <ClipboardList class="size-4" />
-              Formulir ({{ surveys?.length || 0 }})
-            </button>
           </div>
 
           <!-- Broadcasts Tab content -->
@@ -846,55 +835,6 @@ const getInitials = (name: string) => {
             <div v-if="posts.length === 0" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center text-on-surface-variant select-none">
               <Rss class="size-12 text-outline mb-2" />
               <p>Belum ada postingan yang dibuat.</p>
-            </div>
-          </div>
-
-          <!-- Surveys Tab content -->
-          <div v-else-if="activeTab === 'surveys'" class="flex flex-col gap-6">
-            <article v-for="survey in surveys" :key="survey.id" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-sm flex flex-col gap-4">
-              <!-- Header -->
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-bold text-sm shrink-0 border border-outline-variant">
-                    <img v-if="profileUser.avatar_url" :src="profileUser.avatar_url" class="w-full h-full object-cover rounded-full" />
-                    <span v-else>{{ getInitials(profileUser.name) }}</span>
-                  </div>
-                  <div class="flex flex-col">
-                    <span class="font-semibold text-on-surface text-base leading-tight flex items-center gap-1.5">
-                      {{ profileUser.name }}
-                      <Medal v-if="profileUser.pangkat" class="size-3.5 text-primary" :title="profileUser.pangkat" />
-                    </span>
-                    <span class="text-xs text-on-surface-variant flex items-center gap-1">
-                      {{ survey.created_at }} &middot; {{ survey.channel || 'General' }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Content -->
-              <div class="border border-outline-variant rounded-xl p-4 flex flex-col gap-3 bg-primary-container/10 mt-2">
-                <div class="flex items-center gap-2">
-                  <ClipboardList class="size-5 text-primary" />
-                  <span class="font-semibold text-lg text-on-surface">{{ survey.title }}</span>
-                </div>
-                <p v-if="survey.description" class="text-sm text-on-surface-variant leading-relaxed">{{ survey.description }}</p>
-                <div class="mt-2 flex items-center justify-between">
-                  <Link :href="`/surveys/${survey.id}`">
-                    <button class="bg-primary hover:bg-on-primary-fixed-variant text-on-primary px-5 py-2.5 rounded-lg font-medium text-sm transition-colors cursor-pointer border-none shadow-sm flex items-center gap-2">
-                      <span>Isi Formulir & Survei</span>
-                      <ExternalLink class="size-4" />
-                    </button>
-                  </Link>
-                  <div class="text-xs text-on-surface-variant font-medium">
-                      {{ survey.responses_count }} tanggapan
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <div v-if="!surveys || surveys.length === 0" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center text-on-surface-variant select-none">
-              <ClipboardList class="size-12 text-outline mb-2" />
-              <p>Belum ada formulir atau survei yang dibuat.</p>
             </div>
           </div>
 

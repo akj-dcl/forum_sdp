@@ -48,6 +48,10 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'channels' => \App\Models\Channel::orderBy('name')->get(),
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
         ]);
     }
 }

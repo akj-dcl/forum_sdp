@@ -2,20 +2,69 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\MonitoringExcelExport;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use App\Models\SelfServiceMonitoring;
 use App\Models\SelfServiceKiosk;
 use App\Models\SelfServiceSyncLog;
 use App\Models\Upt;
 use App\Models\Kanwil;
-use App\Services\SelfService\SdpMonitoringApiService;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class SelfServiceDashboardController extends Controller
 {
     public function index(Request $request)
+    {
+        return Inertia::render('DashboardMonitoring/SelfService/Index', $this->buildDashboardData($request));
+    }
+
+    public function export(Request $request)
+    {
+        $data = $this->buildDashboardData($request);
+        $filters = $data['filters'];
+
+        $kanwilName = $filters['kanwil_id']
+            ? (Kanwil::where('id', $filters['kanwil_id'])->value('name') ?? 'Kanwil #' . $filters['kanwil_id'])
+            : 'Semua Kanwil';
+        $uptName = $filters['upt_id']
+            ? (Upt::where('id', $filters['upt_id'])->value('name') ?? 'UPT #' . $filters['upt_id'])
+            : 'Semua UPT';
+
+        $filenameParts = ['monitoring', 'self-service'];
+        if ($filters['kanwil_id']) {
+            $filenameParts[] = Str::slug($kanwilName);
+        }
+        if ($filters['upt_id']) {
+            $filenameParts[] = Str::slug($uptName);
+        }
+        $filenameParts[] = ($filters['start_date'] ?? date('Y-m-d')) . '_sd_' . ($filters['end_date'] ?? date('Y-m-d'));
+        $filename = implode('_', $filenameParts) . '.xlsx';
+
+        $export = new MonitoringExcelExport([
+            'title' => 'Monitoring Self Service',
+            'device_label' => 'KIOSK',
+            'show_double' => true,
+            'include_bapas' => false,
+            'cards' => $data['cards'],
+            'kiosk_stats' => $data['kiosk_stats'],
+            'kanwil_performance' => $data['kanwil_performance'],
+            'upt_performance' => $data['upt_performance'],
+            'trend_data' => $data['trend_data'],
+            'filters_display' => [
+                'kanwil' => $kanwilName,
+                'upt' => $uptName,
+                'start_date' => $filters['start_date'],
+                'end_date' => $filters['end_date'],
+            ],
+        ]);
+
+        return $export->download($filename);
+    }
+
+    protected function buildDashboardData(Request $request): array
     {
         $kanwilId = $request->input('kanwil_id');
         $uptId = $request->input('upt_id');
@@ -342,7 +391,7 @@ class SelfServiceDashboardController extends Controller
             ->where('name', 'not like', '%CABRUTAN%')
             ->orderBy('name')->get();
 
-        return Inertia::render('DashboardMonitoring/SelfService/Index', [
+        return [
             'cards' => [
                 'total_login' => $totalLogin,
                 'data_found' => $dataFound,
@@ -381,24 +430,22 @@ class SelfServiceDashboardController extends Controller
                 'start_date' => $startDate,
                 'end_date' => $endDate,
             ]
-        ]);
-    }
-
-    /**
-     * Get auto-sync configuration and staleness flag for the frontend.
-     */
-    protected function getSyncConfig(): array
-    {
-        $service = new SdpMonitoringApiService();
-
-        return [
-            'auto_sync_due' => $service->isSyncDue(),
-            'interval_minutes' => $service->getAutoSyncIntervalMinutes(),
         ];
     }
 
     /**
-     * Get last sync information for the badge.
+     * Mode Data Lokal (offline): auto-sync API dinonaktifkan.
+     */
+    protected function getSyncConfig(): array
+    {
+        return [
+            'auto_sync_due' => false,
+            'offline_mode' => true,
+        ];
+    }
+
+    /**
+     * Get last snapshot information for the badge.
      */
     protected function getLastSyncInfo(): ?array
     {
@@ -418,88 +465,7 @@ class SelfServiceDashboardController extends Controller
             'records_upserted' => $lastSync->records_upserted,
             'records_fetched' => $lastSync->records_fetched,
             'duration_seconds' => $lastSync->duration_seconds,
-            'error_message' => $lastSync->error_message ? mb_strimwidth($lastSync->error_message, 0, 180, '...') : null,
+            'error_message' => null,
         ];
-    }
-
-    /**
-     * Background automatic sync triggered by dashboard when data is stale.
-     */
-    public function autoSync(Request $request)
-    {
-        set_time_limit(180);
-
-        try {
-            $service = new SdpMonitoringApiService();
-            $result = $service->syncIfStale(null, false, 'DAILY');
-
-            return response()->json([
-                'synced' => (bool) ($result['synced'] ?? false),
-                'reason' => $result['reason'] ?? null,
-                'status' => $result['status'] ?? 'FRESH',
-                'start_date' => $result['start_date'] ?? null,
-                'end_date' => $result['end_date'] ?? null,
-                'records_upserted' => $result['stats']['upserted'] ?? 0,
-                'latest_data_date' => SelfServiceMonitoring::max('monitoring_date') ?: date('Y-m-d'),
-                'last_sync' => $this->getLastSyncInfo(),
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'synced' => false,
-                'status' => 'FAILED',
-                'error' => $e->getMessage(),
-                'last_sync' => $this->getLastSyncInfo(),
-            ], 200);
-        }
-    }
-
-    /**
-     * Trigger manual sync from dashboard (uses smart catch-up so missing days are always filled).
-     */
-    public function triggerSync(Request $request)
-    {
-        set_time_limit(180);
-
-        try {
-            $service = new SdpMonitoringApiService();
-
-            if ($request->filled('start_date') && $request->filled('end_date')) {
-                $startDate = Carbon::parse($request->input('start_date'), 'Asia/Jakarta')->format('Y-m-d');
-                $endDate = Carbon::parse($request->input('end_date'), 'Asia/Jakarta')->format('Y-m-d');
-            } elseif ($request->filled('days')) {
-                $days = max(1, min((int) $request->input('days'), 60));
-                $today = Carbon::today('Asia/Jakarta');
-                $startDate = $today->copy()->subDays($days - 1)->format('Y-m-d');
-                $endDate = $today->format('Y-m-d');
-            } else {
-                // Smart catch-up: fill all missing days from last sync up to today
-                [$startDate, $endDate] = $service->resolveSmartDateRange(2);
-            }
-
-            $result = $service->syncAndLog($startDate, $endDate, 'MANUAL');
-
-            if (!($result['synced'] ?? false)) {
-                $msg = $result['message'] ?? 'Sinkronisasi sedang berjalan di latar belakang.';
-                return $request->expectsJson()
-                    ? response()->json(['synced' => false, 'message' => $msg])
-                    : back()->with('success', $msg);
-            }
-
-            $upserted = $result['stats']['upserted'] ?? 0;
-            $msg = "Sync berhasil ({$startDate} s/d {$endDate})! {$upserted} records diperbarui.";
-
-            return $request->expectsJson()
-                ? response()->json([
-                    'synced' => true,
-                    'message' => $msg,
-                    'records_upserted' => $upserted,
-                    'last_sync' => $this->getLastSyncInfo(),
-                ])
-                : back()->with('success', $msg);
-        } catch (\Throwable $e) {
-            return $request->expectsJson()
-                ? response()->json(['synced' => false, 'error' => $e->getMessage()], 500)
-                : back()->with('error', 'Sync gagal: ' . $e->getMessage());
-        }
     }
 }

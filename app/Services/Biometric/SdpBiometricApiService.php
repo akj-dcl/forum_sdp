@@ -33,7 +33,7 @@ class SdpBiometricApiService
             'page_title' => 'Registrasi Dashboard',
             'subtitle' => 'Pemantauan aplikasi Biometrik Registrasi & matcher nasional',
             'device_label' => 'Registrasi',
-            'source_label' => 'Registrasi SDP · Live API',
+            'source_label' => 'Registrasi SDP · Data Lokal',
             'base_url' => '/monitoring/registrasi',
         ],
         'kunjungan' => [
@@ -42,7 +42,7 @@ class SdpBiometricApiService
             'page_title' => 'Kunjungan Dashboard',
             'subtitle' => 'Pemantauan aplikasi Biometrik Kunjungan & matcher nasional',
             'device_label' => 'Kunjungan',
-            'source_label' => 'Kunjungan SDP · Live API',
+            'source_label' => 'Kunjungan SDP · Data Lokal',
             'base_url' => '/monitoring/kunjungan',
         ],
         'portir' => [
@@ -51,8 +51,15 @@ class SdpBiometricApiService
             'page_title' => 'Portir Dashboard',
             'subtitle' => 'Pemantauan aplikasi Biometrik Portir & matcher nasional',
             'device_label' => 'Portir',
-            'source_label' => 'Portir SDP · Live API',
+            'source_label' => 'Portir SDP · Data Lokal',
             'base_url' => '/monitoring/portir',
+            'show_double' => false,
+            'labels' => [
+                'total' => 'Jml Identifikasi',
+                'found' => 'Jml Ditemukan',
+                'not_found' => 'Jml Tidak Ditemukan',
+                'double' => 'Double Login',
+            ],
         ],
         'sppn' => [
             'jenis' => 'sppn',
@@ -60,8 +67,16 @@ class SdpBiometricApiService
             'page_title' => 'SPPN Dashboard',
             'subtitle' => 'Pemantauan aplikasi Biometrik SPPN & matcher nasional',
             'device_label' => 'SPPN',
-            'source_label' => 'SPPN SDP · Live API',
+            'source_label' => 'SPPN SDP · Data Lokal',
             'base_url' => '/monitoring/sppn',
+            'show_double' => false,
+            'include_bapas' => true,
+            'labels' => [
+                'total' => 'Jml Identifikasi',
+                'found' => 'Jml Ditemukan',
+                'not_found' => 'Jml Tidak Ditemukan',
+                'double' => 'Double Login',
+            ],
         ],
     ];
 

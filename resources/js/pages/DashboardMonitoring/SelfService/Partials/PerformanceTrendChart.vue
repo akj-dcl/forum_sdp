@@ -11,17 +11,17 @@
         <label class="flex items-center gap-2 cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
           <input type="checkbox" v-model="showDataFound" class="w-4 h-4 text-[#0ea5e9] rounded border-input bg-background focus:ring-[#0ea5e9]">
           <span class="w-2 h-2 rounded-full bg-[#0ea5e9]"></span>
-          Data Ditemukan
+          {{ labels.found }}
         </label>
         <label class="flex items-center gap-2 cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
           <input type="checkbox" v-model="showNotFound" class="w-4 h-4 text-[#f59e0b] rounded border-input bg-background focus:ring-[#f59e0b]">
           <span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span>
-          Data Tidak Ditemukan
+          {{ labels.not_found }}
         </label>
-        <label class="flex items-center gap-2 cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+        <label v-if="showDoubleSeries" class="flex items-center gap-2 cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
           <input type="checkbox" v-model="showDouble" class="w-4 h-4 text-[#ef4444] rounded border-input bg-background focus:ring-[#ef4444]">
           <span class="w-2 h-2 rounded-full bg-[#ef4444]"></span>
-          Double Login
+          {{ labels.double }}
         </label>
       </div>
     </div>
@@ -71,6 +71,18 @@ const props = defineProps({
   periode: {
     type: String,
     default: 'monthly'
+  },
+  labels: {
+    type: Object,
+    default: () => ({
+      found: 'Data Ditemukan',
+      not_found: 'Data Tidak Ditemukan',
+      double: 'Double Login'
+    })
+  },
+  showDoubleSeries: {
+    type: Boolean,
+    default: true
   }
 });
 
@@ -100,44 +112,49 @@ const formatLabel = (label) => {
 };
 
 const chartData = computed(() => {
+  const datasets = [
+    {
+      label: props.labels.found || 'Data Ditemukan',
+      data: props.data.map(d => d.data_found),
+      borderColor: '#0ea5e9',
+      backgroundColor: 'rgba(14, 165, 233, 0.1)',
+      borderWidth: 2,
+      tension: 0.4,
+      pointRadius: 0,
+      pointHoverRadius: 6,
+      fill: true,
+      hidden: !showDataFound.value
+    },
+    {
+      label: props.labels.not_found || 'Data Tidak Ditemukan',
+      data: props.data.map(d => d.not_found),
+      borderColor: '#f59e0b',
+      backgroundColor: 'transparent',
+      borderWidth: 2,
+      tension: 0.4,
+      pointRadius: 0,
+      pointHoverRadius: 6,
+      hidden: !showNotFound.value
+    }
+  ];
+
+  if (props.showDoubleSeries) {
+    datasets.push({
+      label: props.labels.double || 'Double Login',
+      data: props.data.map(d => d.double_login),
+      borderColor: '#ef4444',
+      backgroundColor: 'transparent',
+      borderWidth: 2,
+      tension: 0.4,
+      pointRadius: 0,
+      pointHoverRadius: 6,
+      hidden: !showDouble.value
+    });
+  }
+
   return {
     labels: props.data.map(d => formatLabel(d.label)),
-    datasets: [
-      {
-        label: 'Data Ditemukan',
-        data: props.data.map(d => d.data_found),
-        borderColor: '#0ea5e9',
-        backgroundColor: 'rgba(14, 165, 233, 0.1)',
-        borderWidth: 2,
-        tension: 0.4,
-        pointRadius: 0,
-        pointHoverRadius: 6,
-        fill: true,
-        hidden: !showDataFound.value
-      },
-      {
-        label: 'Data Tidak Ditemukan',
-        data: props.data.map(d => d.not_found),
-        borderColor: '#f59e0b',
-        backgroundColor: 'transparent',
-        borderWidth: 2,
-        tension: 0.4,
-        pointRadius: 0,
-        pointHoverRadius: 6,
-        hidden: !showNotFound.value
-      },
-      {
-        label: 'Double Login',
-        data: props.data.map(d => d.double_login),
-        borderColor: '#ef4444',
-        backgroundColor: 'transparent',
-        borderWidth: 2,
-        tension: 0.4,
-        pointRadius: 0,
-        pointHoverRadius: 6,
-        hidden: !showDouble.value
-      }
-    ]
+    datasets
   };
 });
 

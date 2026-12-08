@@ -9,7 +9,7 @@
       </div>
       <div class="flex items-center gap-2 text-sm text-emerald-500 font-medium">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-        H-1 snapshot
+        Data Lokal
       </div>
     </div>
     
@@ -133,7 +133,15 @@ const props = defineProps({
   },
   sourceLabel: {
     type: String,
-    default: 'Self Service SDP · H-1'
+    default: 'Self Service SDP · Data Lokal'
+  },
+  labels: {
+    type: Object,
+    default: () => ({
+      total: 'Total Login',
+      found: 'Data Ditemukan',
+      not_found: 'Tidak Ditemukan'
+    })
   }
 });
 
@@ -422,7 +430,7 @@ const getUptPopupContent = (upt) => {
 
       <div class="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-lg border border-border/50 mb-3">
         <div>
-          <div class="text-[10px] text-muted-foreground">Total Login</div>
+          <div class="text-[10px] text-muted-foreground">${props.labels.total || 'Total Login'}</div>
           <div class="font-bold text-foreground text-sm">${totalLogin}</div>
         </div>
         <div>
@@ -430,11 +438,11 @@ const getUptPopupContent = (upt) => {
           <div class="font-bold text-sm ${rateColor}">${successRate}%</div>
         </div>
         <div>
-          <div class="text-[10px] text-muted-foreground">Data Ditemukan</div>
+          <div class="text-[10px] text-muted-foreground">${props.labels.found || 'Data Ditemukan'}</div>
           <div class="font-semibold text-emerald-600 dark:text-emerald-400">${dataFound}</div>
         </div>
         <div>
-          <div class="text-[10px] text-muted-foreground">Tidak Ditemukan</div>
+          <div class="text-[10px] text-muted-foreground">${props.labels.not_found || 'Tidak Ditemukan'}</div>
           <div class="font-semibold text-rose-500">${notFound}</div>
         </div>
       </div>

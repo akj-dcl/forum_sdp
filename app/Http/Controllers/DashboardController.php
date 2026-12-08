@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Channel;
+use App\Models\MasterSurvei;
 use App\Models\Post;
-use App\Models\Survey;
+use App\Models\ResponSurvei;
 use App\Models\User;
 use App\Models\CorporateHighlight;
 use Illuminate\Http\Request;
@@ -80,55 +81,6 @@ class DashboardController extends Controller
                 ];
             });
 
-        $surveys = Survey::with(['user.upt', 'user.kanwil', 'channel'])
-            ->withCount('responses')
-            ->withExists(['responses as has_responded' => function($query) {
-                $query->where('user_id', auth()->id());
-            }])
-            ->where('status', 'published')
-            ->when($activeChannel, function ($query) use ($activeChannel) {
-                $query->where(function($q) use ($activeChannel) {
-                    $q->where('channel_id', $activeChannel->id)
-                      ->orWhere('visibility', 'public')
-                      ->orWhere('visibility', 'internal');
-                });
-            })
-            ->latest()
-            ->get()
-            ->map(function ($survey) {
-                return [
-                    'id' => 'survey_' . $survey->id, // prefix to avoid key collision
-                    'survey_id' => $survey->id,
-                    'is_survey' => true,
-                    'title' => $survey->title,
-                    'description' => $survey->description,
-                    'time' => $survey->created_at->diffForHumans(),
-                    'created_at_ts' => $survey->created_at->timestamp,
-                    'category' => $survey->channel?->name ?? 'General Feed',
-                    'channel_slug' => $survey->channel?->slug,
-                    'author_id' => $survey->user_id,
-                    'author' => [
-                        'name' => $survey->user->name,
-                        'role' => $survey->user->upt?->name ?? ($survey->user->kanwil ? 'Kanwil ' . $survey->user->kanwil->name : 'Kantor Pusat'),
-                        'avatar' => $survey->user->avatar_url
-                    ],
-                    'responses_count' => $survey->responses_count,
-                    'has_responded' => $survey->has_responded,
-                ];
-            });
-
-        // Merge posts and surveys, sort by time (latest first)
-        $feedItems = collect($posts)->map(function ($p) {
-            $p['is_survey'] = false;
-            // Re-calculate timestamp for sorting if needed, or assume latest() order
-            // actually diffForHumans doesn't sort, we need timestamp
-            $postModel = Post::find($p['id']);
-            $p['created_at_ts'] = $postModel ? $postModel->created_at->timestamp : 0;
-            return $p;
-        })->concat($surveys)
-          ->sortByDesc('created_at_ts')
-          ->values();
-
         $directoryUsers = User::with(['upt', 'kanwil'])
             ->whereNotNull('last_seen_at')
             ->where('last_seen_at', '>=', now()->subMinutes(15))
@@ -154,12 +106,56 @@ class DashboardController extends Controller
             ];
         });
 
+        // Filter Survei Channel aktif berdasarkan 4 Role Tier
+        $channelId = $activeChannel ? $activeChannel->id : null;
+        $user = auth()->user();
+        $today = now()->toDateString();
+
+        $userTiers = $user ? $user->roles()
+            ->join('role_tiers', 'roles.role_tier_id', '=', 'role_tiers.id')
+            ->pluck('role_tiers.nama_tier')
+            ->unique()
+            ->toArray() : [];
+
+        $activeSurveis = MasterSurvei::where('channel_id', $channelId)
+            ->where('is_active', true)
+            ->where(function ($q) use ($today) {
+                $q->whereNull('tanggal_mulai')->orWhere('tanggal_mulai', '<=', $today);
+            })
+            ->where(function ($q) use ($today) {
+                $q->whereNull('tanggal_selesai')->orWhere('tanggal_selesai', '>=', $today);
+            })
+            ->get()
+            ->filter(function ($survei) use ($userTiers) {
+                if (empty($survei->target_roles)) {
+                    return true;
+                }
+
+                return count(array_intersect($userTiers, $survei->target_roles)) > 0;
+            })
+            ->map(function ($survei) use ($user) {
+                $respon = ResponSurvei::where('survei_id', $survei->id)
+                    ->where('user_id', $user->id)
+                    ->latest()
+                    ->first();
+
+                return [
+                    'id' => $survei->id,
+                    'judul' => $survei->judul,
+                    'batas_pengisian' => $survei->batas_pengisian,
+                    'sudah_diisi' => $respon !== null,
+                    'tanggal_selesai' => $survei->tanggal_selesai?->format('d M Y'),
+                ];
+            })
+            ->values();
+
         return Inertia::render('Dashboard', [
-            'posts' => $feedItems,
+            'posts' => $posts,
             'channels' => $channels,
             'directoryUsers' => $directoryUsers,
             'activeChannel' => $activeChannel,
-            'highlights' => $highlights
+            'highlights' => $highlights,
+            'activeSurveis' => $activeSurveis,
         ]);
     }
 }

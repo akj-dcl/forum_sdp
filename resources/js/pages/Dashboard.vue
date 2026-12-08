@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage, useForm, router } from '@inertiajs/vue3';
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
-import { LinkIcon, X, FileText, Paperclip, ImageIcon, Video, Music, FileArchive, Smile, Pencil, Trash2, ExternalLink, Download, ThumbsUp, Lightbulb, MessageSquare, Rss, Search, ClipboardList, CheckCircle } from 'lucide-vue-next';
+import { LinkIcon, X, FileText, Paperclip, ImageIcon, Video, Music, FileArchive, Smile, Pencil, Trash2, ExternalLink, Download, ThumbsUp, Lightbulb, MessageSquare, Rss, Search, Plus, FileEdit, Play } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 
@@ -11,6 +11,7 @@ const props = defineProps<{
     directoryUsers: any[];
     activeChannel: any | null;
     highlights: any[];
+    activeSurveis?: any[];
 }>();
 
 const page = usePage();
@@ -678,7 +679,7 @@ const deleteComment = (commentId: number) => {
                         </div>
 
                         <!-- Edit / Delete actions for post owner -->
-                        <div v-if="!post.is_survey && (post.author_id === user.id || hasRole('Super Admin'))" class="flex items-center gap-1">
+                        <div v-if="post.author_id === user.id || hasRole('Super Admin')" class="flex items-center gap-1">
                             <button @click="startEditPost(post)" class="text-on-surface-variant hover:text-primary p-1.5 rounded hover:bg-surface-container-low transition-colors cursor-pointer border-none bg-transparent flex items-center justify-center" title="Edit">
                                 <Pencil class="size-[18px]" />
                             </button>
@@ -813,30 +814,6 @@ const deleteComment = (commentId: number) => {
                             </div>
                         </div>
                     </div>
-                    <div v-else-if="post.is_survey" class="border border-outline-variant rounded-xl p-4 flex flex-col gap-3 bg-primary-container/10">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <ClipboardList class="size-5 text-primary" />
-                                <span class="font-semibold text-lg text-on-surface">{{ post.title }}</span>
-                            </div>
-                            <div v-if="post.has_responded" class="px-2 py-1 bg-green-100 text-green-700 text-xs font-semibold rounded-full flex items-center gap-1 border border-green-200">
-                                <CheckCircle class="size-3" />
-                                <span>Sudah Diisi</span>
-                            </div>
-                        </div>
-                        <p v-if="post.description" class="text-sm text-on-surface-variant leading-relaxed">{{ post.description }}</p>
-                        <div class="mt-2 flex items-center justify-between">
-                            <Link :href="`/surveys/${post.survey_id}`">
-                                <button class="bg-primary hover:bg-on-primary-fixed-variant text-on-primary px-5 py-2.5 rounded-lg font-medium text-sm transition-colors cursor-pointer border-none shadow-sm flex items-center gap-2">
-                                    <span>{{ post.has_responded ? 'Lihat Formulir' : 'Isi Formulir & Survei' }}</span>
-                                    <ExternalLink class="size-4" />
-                                </button>
-                            </Link>
-                            <div class="text-xs text-on-surface-variant font-medium">
-                                {{ post.responses_count }} tanggapan
-                            </div>
-                        </div>
-                    </div>
                     <div v-else class="font-body-lg text-body-lg text-on-surface leading-relaxed whitespace-pre-wrap" v-html="linkify(post.content)"></div>
                     
                     <!-- Attachment -->
@@ -890,7 +867,7 @@ const deleteComment = (commentId: number) => {
                     </div>
                     
                     <!-- Footer / Engagement -->
-                    <div v-if="!post.is_survey" class="pt-3 border-t border-outline-variant flex items-center gap-6 mt-1">
+                    <div class="pt-3 border-t border-outline-variant flex items-center gap-6 mt-1">
                         <button @click="toggleReaction(post.id, 'like')" :class="['flex items-center gap-1.5 transition-colors group cursor-pointer border-none bg-transparent', post.liked ? 'text-primary font-bold animate-pulse' : 'text-on-surface-variant hover:text-primary']">
                             <ThumbsUp class="size-5 group-hover:scale-110 transition-transform" :style="post.liked ? 'font-variation-settings: \'FILL\' 1;' : ''" />
                             <span class="font-label-md text-label-md">{{ post.likes }}</span>
@@ -906,7 +883,7 @@ const deleteComment = (commentId: number) => {
                     </div>
 
                     <!-- Nested Comment Thread -->
-                    <div v-if="!post.is_survey && (post.comments.length > 0 || activeCommentFormPostId[post.id])" class="mt-2 pl-4 border-l-2 border-surface-variant flex flex-col gap-4">
+                    <div v-if="post.comments.length > 0 || activeCommentFormPostId[post.id]" class="mt-2 pl-4 border-l-2 border-surface-variant flex flex-col gap-4">
                         <!-- Comment List -->
                         <div v-for="comment in post.comments" :key="comment.id" class="flex gap-3">
                             <Link :href="`/profile/${comment.author_id}`" class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-bold text-xs shrink-0 border border-outline-variant overflow-hidden hover:opacity-90 transition-opacity">
@@ -1033,6 +1010,78 @@ const deleteComment = (commentId: number) => {
                             No corporate highlights available.
                         </li>
                     </ul>
+                </div>
+
+                <!-- Survei Channel Aktif -->
+                <div class="bg-card border border-border rounded-xl p-5 shadow-sm">
+                    <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4 select-none">
+                        Survei Channel Aktif
+                    </h3>
+                    <ul v-if="activeSurveis && activeSurveis.length > 0" class="flex flex-col gap-3">
+                        <li
+                            v-for="s in activeSurveis"
+                            :key="s.id"
+                            class="border border-border rounded-xl p-3 bg-background shadow-xs flex flex-col"
+                        >
+                            <div class="flex justify-between items-start mb-1.5">
+                                <span
+                                    :class="[
+                                        'text-[10px] font-bold px-2 py-0.5 rounded-full select-none',
+                                        s.sudah_diisi
+                                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                            : 'bg-primary/10 text-primary border border-primary/20',
+                                    ]"
+                                >
+                                    {{ s.sudah_diisi ? '✓ Sudah Diisi' : 'Belum Diisi' }}
+                                </span>
+                                <span v-if="s.tanggal_selesai" class="text-[10px] text-muted-foreground font-medium">
+                                    s/d {{ s.tanggal_selesai }}
+                                </span>
+                            </div>
+                            <p class="text-xs text-foreground font-semibold line-clamp-2 leading-snug mb-2.5">
+                                {{ s.judul }}
+                            </p>
+
+                            <div
+                                v-if="s.batas_pengisian === 'berkali_kali' && s.sudah_diisi"
+                                class="flex flex-col gap-2 mt-1"
+                            >
+                                <Link
+                                    :href="`/survei/${s.id}?action=new`"
+                                    class="w-full inline-flex justify-center items-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors no-underline cursor-pointer border-none shadow-xs bg-primary hover:bg-primary/90 text-primary-foreground"
+                                >
+                                    <Plus class="size-3.5" />
+                                    Jawaban Baru
+                                </Link>
+                                <Link
+                                    :href="`/survei/${s.id}?action=edit`"
+                                    class="w-full inline-flex justify-center items-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors no-underline cursor-pointer border-none shadow-xs bg-muted hover:bg-muted/80 text-foreground"
+                                >
+                                    <FileEdit class="size-3.5" />
+                                    Edit Jawaban Terakhir
+                                </Link>
+                            </div>
+
+                            <div v-else class="mt-1">
+                                <Link
+                                    :href="`/survei/${s.id}`"
+                                    :class="[
+                                        'w-full inline-flex justify-center items-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors no-underline cursor-pointer border-none shadow-xs',
+                                        s.sudah_diisi
+                                            ? 'bg-muted hover:bg-muted/80 text-foreground'
+                                            : 'bg-primary hover:bg-primary/90 text-primary-foreground',
+                                    ]"
+                                >
+                                    <FileEdit v-if="s.sudah_diisi" class="size-3.5" />
+                                    <Play v-else class="size-3.5" />
+                                    {{ s.sudah_diisi ? 'Lihat / Edit Jawaban' : 'Isi Survei' }}
+                                </Link>
+                            </div>
+                        </li>
+                    </ul>
+                    <p v-else class="text-center py-4 text-muted-foreground text-xs select-none">
+                        Belum ada survei aktif di channel ini.
+                    </p>
                 </div>
             </div>
         </div>

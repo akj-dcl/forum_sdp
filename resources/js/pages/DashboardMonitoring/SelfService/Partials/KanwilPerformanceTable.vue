@@ -31,10 +31,10 @@
             <th class="px-6 py-4">Kanwil</th>
             <th class="px-6 py-4">Total UPT</th>
             <th class="px-6 py-4">UPT AKTIF</th>
-            <th class="px-6 py-4">Total Login</th>
-            <th class="px-6 py-4">Data Ditemukan</th>
-            <th class="px-6 py-4">Data Tidak Ditemukan</th>
-            <th class="px-6 py-4">Double Login</th>
+            <th class="px-6 py-4">{{ labels.total }}</th>
+            <th class="px-6 py-4">{{ labels.found }}</th>
+            <th class="px-6 py-4">{{ labels.not_found }}</th>
+            <th v-if="showDouble" class="px-6 py-4">{{ labels.double }}</th>
             <th class="px-6 py-4">Success Rate</th>
           </tr>
         </thead>
@@ -57,7 +57,7 @@
             <td class="px-6 py-4 font-semibold text-foreground">{{ formatNumber(k.total_login) }}</td>
             <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(k.data_found) }}</td>
             <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(k.not_found) }}</td>
-            <td class="px-6 py-4 text-muted-foreground">{{ formatNumber(k.double_login) }}</td>
+            <td v-if="showDouble" class="px-6 py-4 text-muted-foreground">{{ formatNumber(k.double_login) }}</td>
             <td class="px-6 py-4 font-bold text-foreground">{{ k.success_rate }}%</td>
           </tr>
           
@@ -112,6 +112,19 @@ const props = defineProps({
   selectedKanwilId: {
     type: [Number, String],
     default: ''
+  },
+  labels: {
+    type: Object,
+    default: () => ({
+      total: 'Total Login',
+      found: 'Data Ditemukan',
+      not_found: 'Data Tidak Ditemukan',
+      double: 'Double Login'
+    })
+  },
+  showDouble: {
+    type: Boolean,
+    default: true
   }
 });
 
